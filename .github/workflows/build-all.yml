@@ -1,0 +1,308 @@
+name: Build - All Platform
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # -------------------------
+  # WINDOWS
+  # -------------------------
+  build-windows:
+    name: Build Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Windows
+        run: pnpm tauri build
+
+      - name: Upload Windows binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: NESPlayer-Windows
+          path: src-tauri/target/release/bundle/
+          if-no-files-found: error
+          retention-days: 14
+
+  # -------------------------
+  # LINUX
+  # -------------------------
+  build-linux:
+    name: Build Linux
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Linux
+        run: pnpm tauri build --bundles deb,appimage
+
+      - name: Upload Linux binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: NESPlayer-Linux
+          path: src-tauri/target/release/bundle/
+          if-no-files-found: error
+          retention-days: 14
+
+  # -------------------------
+  # MACOS
+  # -------------------------
+  build-macos:
+    name: Build macOS (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            arch: Intel-x64
+
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            arch: Apple-Silicon-arm64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build macOS
+        run: pnpm tauri build --target ${{ matrix.target }}
+
+      - name: Upload macOS binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: NESPlayer-macOS-${{ matrix.arch }}
+          path: src-tauri/target/${{ matrix.target }}/release/bundle/
+          if-no-files-found: error
+          retention-days: 14
+
+  # -------------------------
+  # IOS - UNSIGNED
+  # -------------------------
+  build-ios:
+    name: Build iOS Unsigned (iOS 15+)
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Show build environment
+        run: |
+          node --version
+          pnpm --version
+          rustc --version
+          xcodebuild -version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Initialize Tauri iOS
+        run: pnpm tauri ios init --ci
+
+      - name: Build unsigned iOS app
+        run: |
+          pnpm tauri ios build --ci --no-sign \
+            --build-number "${GITHUB_RUN_NUMBER}"
+
+      - name: Collect IPA
+        shell: bash
+        run: |
+          mkdir -p artifacts
+
+          IPA=$(find src-tauri/gen/apple/build \
+            -type f -name "*.ipa" -print -quit)
+
+          if [ -z "$IPA" ]; then
+            echo "IPA file was not generated"
+            find src-tauri/gen/apple/build -maxdepth 5 -type f
+            exit 1
+          fi
+
+          cp "$IPA" artifacts/NESPlayer-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NESPlayer-iOS-Unsigned
+          path: artifacts/NESPlayer-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+  # -------------------------
+  # ANDROID
+  # -------------------------
+  build-android:
+    name: Build Android APK + AAB
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    env:
+      NDK_VERSION: "27.1.12297006"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ""
+
+      - name: Install Android SDK and NDK
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;${NDK_VERSION}"
+
+      - name: Configure Android environment
+        run: |
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Initialize Android
+        run: pnpm tauri android init --ci
+
+      - name: Build Android APK
+        run: pnpm tauri android build --ci --apk
+
+      - name: Build Android AAB
+        run: pnpm tauri android build --ci --aab
+
+      - name: Collect Android binaries
+        shell: bash
+        run: |
+          mkdir -p artifacts
+
+          find src-tauri/gen/android/app/build/outputs \
+            -type f \( -name "*.apk" -o -name "*.aab" \) \
+            -exec cp {} artifacts/ \;
+
+          if [ -z "$(ls -A artifacts)" ]; then
+            echo "No Android binaries generated"
+            find src-tauri/gen/android/app/build/outputs -type f
+            exit 1
+          fi
+
+          ls -lh artifacts
+
+      - name: Upload Android binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: NESPlayer-Android
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14

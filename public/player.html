@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NES Player</title>
+
+    <style>
+        html,
+        body {
+            margin: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #000;
+        }
+
+        #game {
+            width: 100%;
+            height: 100%;
+        }
+
+        .ejs_menu,
+        .ejs_context_menu {
+            display: none !important;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="game"></div>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const romUrl = params.get("rom");
+
+        if (!romUrl) {
+            document.body.innerHTML =
+                "<p style='color:white'>No ROM selected.</p>";
+        } else {
+            window.EJS_player = "#game";
+            window.EJS_core = "nes";
+            window.EJS_gameUrl = romUrl;
+            window.EJS_Buttons = {
+                playPause: false,
+                play: false,
+                pause: false,
+                restart: false,
+                mute: false,
+                unmute: false,
+                settings: false,
+                fullscreen: false,
+                enterFullscreen: false,
+                exitFullscreen: false,
+                saveState: false,
+                loadState: false,
+                screenRecord: false,
+                gamepad: false,
+                cheat: false,
+                volume: false,
+                saveSavFiles: false,
+                loadSavFiles: false,
+                quickSave: false,
+                quickLoad: false,
+                screenshot: false,
+                cacheManager: false,
+                exitEmulation: false
+            };
+            window.EJS_startOnLoaded = true;
+            window.EJS_pathtodata = "/core/data/";
+            window.EJS_gameName = "NES Game";
+        }
+    </script>
+
+    <script src="/core/data/loader.js"></script>
+</body>
+
+</html>
