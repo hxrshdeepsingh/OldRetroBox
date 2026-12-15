@@ -51,46 +51,56 @@ export class EmulatorEngine {
     });
   }
 
-  attachKeyboard(): () => void {
-    const keys: Record<string, jsnes.ButtonKey> = {
-      ArrowUp: jsnes.Controller.BUTTON_UP,
-      ArrowDown: jsnes.Controller.BUTTON_DOWN,
-      ArrowLeft: jsnes.Controller.BUTTON_LEFT,
-      ArrowRight: jsnes.Controller.BUTTON_RIGHT,
-      KeyX: jsnes.Controller.BUTTON_A,
-      KeyZ: jsnes.Controller.BUTTON_B,
-      Enter: jsnes.Controller.BUTTON_START,
-      ControlRight: jsnes.Controller.BUTTON_SELECT,
-    };
+  private keyMapping: Record<string, string> = {
+    BUTTON_UP: "ArrowUp",
+    BUTTON_DOWN: "ArrowDown",
+    BUTTON_LEFT: "ArrowLeft",
+    BUTTON_RIGHT: "ArrowRight",
+    BUTTON_A: "KeyX",
+    BUTTON_B: "KeyZ",
+    BUTTON_START: "Enter",
+    BUTTON_SELECT: "ControlRight",
+  };
 
+  attachKeyboard(): () => void {
     const down = (e: KeyboardEvent) => {
-      const button = keys[e.code];
-      if (button === undefined) return;
+      const name = Object.keys(this.keyMapping).find(
+        (key) => this.keyMapping[key] === e.code,
+      );
+
+      if (!name) return;
 
       e.preventDefault();
-      this.buttonDown(button);
+      this.buttonDown(
+        jsnes.Controller[name as keyof typeof jsnes.Controller] as number,
+      );
     };
 
     const up = (e: KeyboardEvent) => {
-      const button = keys[e.code];
-      if (button === undefined) return;
+      const name = Object.keys(this.keyMapping).find(
+        (key) => this.keyMapping[key] === e.code,
+      );
+
+      if (!name) return;
 
       e.preventDefault();
-      this.buttonUp(button);
+      this.buttonUp(
+        jsnes.Controller[name as keyof typeof jsnes.Controller] as number,
+      );
     };
-
-    const release = () => this.releaseAllButtons();
 
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
-    window.addEventListener("blur", release);
 
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
-      window.removeEventListener("blur", release);
-      release();
+      this.releaseAllButtons();
     };
+  }
+
+  setKeyMapping(mapping: Record<string, string>): void {
+    this.keyMapping = { ...mapping };
   }
 
   attachScreen(container: HTMLDivElement): () => void {
