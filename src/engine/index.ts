@@ -63,30 +63,31 @@ export class EmulatorEngine {
   };
 
   attachKeyboard(): () => void {
-    const down = (e: KeyboardEvent) => {
+    const resolveButton = (code: string): jsnes.ButtonKey | undefined => {
       const name = Object.keys(this.keyMapping).find(
-        (key) => this.keyMapping[key] === e.code,
+        (key) => this.keyMapping[key] === code,
       );
+      if (!name) return undefined;
 
-      if (!name) return;
+      return jsnes.Controller[
+        name as keyof typeof jsnes.Controller
+      ] as jsnes.ButtonKey;
+    };
+
+    const down = (e: KeyboardEvent) => {
+      const button = resolveButton(e.code);
+      if (button === undefined) return;
 
       e.preventDefault();
-      this.buttonDown(
-        jsnes.Controller[name as keyof typeof jsnes.Controller] as number,
-      );
+      this.buttonDown(button);
     };
 
     const up = (e: KeyboardEvent) => {
-      const name = Object.keys(this.keyMapping).find(
-        (key) => this.keyMapping[key] === e.code,
-      );
-
-      if (!name) return;
+      const button = resolveButton(e.code);
+      if (button === undefined) return;
 
       e.preventDefault();
-      this.buttonUp(
-        jsnes.Controller[name as keyof typeof jsnes.Controller] as number,
-      );
+      this.buttonUp(button);
     };
 
     window.addEventListener("keydown", down);
