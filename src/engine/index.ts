@@ -1,0 +1,297 @@
+import * as jsnes from "jsnes";
+
+export type EmulatorStatus =
+  | "ready"
+  | "loading"
+  | "running"
+  | "stopped"
+  | "error";
+
+export interface EmulatorCallbacks {
+  onFrame?: (frameBuffer: Uint32Array) => void;
+  onStatusChange?: (status: EmulatorStatus, message: string) => void;
+}
+
+export interface EmulatorEngineOptions {
+  onFrame?: (frameBuffer: Uint32Array) => void;
+  onStatusChange?: (status: EmulatorStatus, message: string) => void;
+}
+
+export class EmulatorEngine {
+  private nes: jsnes.NES | null = null;
+
+  private frameId: number | null = null;
+  private running = false;
+
+  private lastTime = 0;
+  private accumulator = 0;
+
+  private readonly frameTime = 1000 / 60;
+
+  private callbacks: EmulatorEngineOptions;
+
+  constructor(options: EmulatorEngineOptions = {}) {
+    this.callbacks = options;
+
+    this.initialize();
+  }
+
+  // Initialize JSNES
+  private initialize(): void {
+    this.nes = new jsnes.NES({
+      emulateSound: false,
+
+      onFrame: (frameBuffer: Uint32Array) => {
+        this.callbacks.onFrame?.(frameBuffer);
+      },
+
+      onStatusUpdate: (message: string) => {
+        console.log("NES:", message);
+      },
+    });
+  }
+
+  attachKeyboard(): () => void {
+    const keys: Record<string, number> = {
+      ArrowUp: jsnes.Controller.BUTTON_UP,
+      ArrowDown: jsnes.Controller.BUTTON_DOWN,
+      ArrowLeft: jsnes.Controller.BUTTON_LEFT,
+      ArrowRight: jsnes.Controller.BUTTON_RIGHT,
+      KeyX: jsnes.Controller.BUTTON_A,
+      KeyZ: jsnes.Controller.BUTTON_B,
+      Enter: jsnes.Controller.BUTTON_START,
+      ControlRight: jsnes.Controller.BUTTON_SELECT,
+    };
+
+    const down = (e: KeyboardEvent) => {
+      const button = keys[e.code];
+      if (button === undefined) return;
+
+      e.preventDefault();
+      this.buttonDown(button);
+    };
+
+    const up = (e: KeyboardEvent) => {
+      const button = keys[e.code];
+      if (button === undefined) return;
+
+      e.preventDefault();
+      this.buttonUp(button);
+    };
+
+    const release = () => this.releaseAllButtons();
+
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", release);
+
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", release);
+      release();
+    };
+  }
+
+  attachScreen(container: HTMLDivElement): () => void {
+    const canvas = document.createElement("canvas");
+
+    canvas.width = 256;
+    canvas.height = 240;
+
+    canvas.style.width = "100%";
+    canvas.style.height = "100%";
+    canvas.style.maxWidth = "100%";
+    canvas.style.maxHeight = "100%";
+    canvas.style.aspectRatio = "256 / 240";
+    canvas.style.objectFit = "contain";
+    canvas.style.imageRendering = "pixelated";
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return () => {};
+
+    const imageData = ctx.createImageData(256, 240);
+
+    container.replaceChildren(canvas);
+
+    this.setCallbacks({
+      onFrame(frame) {
+        for (let i = 0; i < frame.length; i++) {
+          const pixel = frame[i] >>> 0;
+          const index = i * 4;
+
+          imageData.data[index] = pixel & 255;
+          imageData.data[index + 1] = (pixel >>> 8) & 255;
+          imageData.data[index + 2] = (pixel >>> 16) & 255;
+          imageData.data[index + 3] = 255;
+        }
+
+        ctx.putImageData(imageData, 0, 0);
+      },
+    });
+
+    return () => {
+      this.setCallbacks({ onFrame: undefined });
+      canvas.remove();
+    };
+  }
+
+  // Load and validate a ROM
+  async loadROM(file: File): Promise<void> {
+    try {
+      this.stop();
+
+      this.notify("loading", "Loading ROM...");
+
+      const bytes = new Uint8Array(await file.arrayBuffer());
+
+      if (
+        bytes.length < 16 ||
+        bytes[0] !== 0x4e ||
+        bytes[1] !== 0x45 ||
+        bytes[2] !== 0x53 ||
+        bytes[3] !== 0x1a
+      ) {
+        throw new Error("Invalid NES ROM file");
+      }
+
+      if (!this.nes) {
+        throw new Error("Emulator not initialized");
+      }
+
+      this.nes.loadROM(bytes);
+
+      this.start();
+
+      this.notify("running", "Game running");
+    } catch (error) {
+      this.stop();
+
+      const message = error instanceof Error ? error.message : String(error);
+
+      this.notify("error", message);
+
+      throw error;
+    }
+  }
+
+  // Start the NES frame loop
+  start(): void {
+    if (!this.nes || this.running) return;
+
+    this.stop();
+
+    this.running = true;
+    this.lastTime = 0;
+    this.accumulator = 0;
+
+    const runFrame = (timestamp: number) => {
+      if (!this.running || !this.nes) return;
+
+      if (this.lastTime === 0) {
+        this.lastTime = timestamp;
+      }
+
+      const delta = Math.min(timestamp - this.lastTime, 100);
+
+      this.lastTime = timestamp;
+      this.accumulator += delta;
+
+      try {
+        let frames = 0;
+
+        while (this.accumulator >= this.frameTime && frames < 5) {
+          this.nes.frame();
+
+          this.accumulator -= this.frameTime;
+          frames++;
+        }
+      } catch (error) {
+        console.error("NES FRAME ERROR:", error);
+
+        this.stop();
+
+        const message = error instanceof Error ? error.message : String(error);
+
+        this.notify("error", `Emulation crashed: ${message}`);
+
+        return;
+      }
+
+      this.frameId = requestAnimationFrame(runFrame);
+    };
+
+    this.frameId = requestAnimationFrame(runFrame);
+  }
+
+  // Stop the frame loop
+  stop(): void {
+    this.running = false;
+
+    if (this.frameId !== null) {
+      cancelAnimationFrame(this.frameId);
+      this.frameId = null;
+    }
+
+    this.lastTime = 0;
+    this.accumulator = 0;
+
+    this.notify("stopped", "Emulation stopped");
+  }
+
+  // Controller input
+  buttonDown(button: number, player = 1): void {
+    this.nes?.buttonDown(player, button);
+  }
+
+  buttonUp(button: number, player = 1): void {
+    this.nes?.buttonUp(player, button);
+  }
+
+  // Release all controller buttons
+  releaseAllButtons(): void {
+    const buttons = [
+      jsnes.Controller.BUTTON_UP,
+      jsnes.Controller.BUTTON_DOWN,
+      jsnes.Controller.BUTTON_LEFT,
+      jsnes.Controller.BUTTON_RIGHT,
+      jsnes.Controller.BUTTON_A,
+      jsnes.Controller.BUTTON_B,
+      jsnes.Controller.BUTTON_START,
+      jsnes.Controller.BUTTON_SELECT,
+    ];
+
+    buttons.forEach((button) => {
+      this.buttonUp(button);
+    });
+  }
+
+  // Update callbacks
+  setCallbacks(callbacks: EmulatorCallbacks): void {
+    this.callbacks = {
+      ...this.callbacks,
+      ...callbacks,
+    };
+  }
+
+  // Current emulator state
+  isRunning(): boolean {
+    return this.running;
+  }
+
+  // Cleanup
+  destroy(): void {
+    this.stop();
+    this.releaseAllButtons();
+
+    this.nes = null;
+  }
+
+  private notify(status: EmulatorStatus, message: string): void {
+    this.callbacks.onStatusChange?.(status, message);
+  }
+}
+
+// Export JSNES controller constants
+export { jsnes };
+export const emulator = new EmulatorEngine();
