@@ -52,7 +52,7 @@ export class EmulatorEngine {
   }
 
   attachKeyboard(): () => void {
-    const keys: Record<string, number> = {
+    const keys: Record<string, jsnes.ButtonKey> = {
       ArrowUp: jsnes.Controller.BUTTON_UP,
       ArrowDown: jsnes.Controller.BUTTON_DOWN,
       ArrowLeft: jsnes.Controller.BUTTON_LEFT,
@@ -240,17 +240,17 @@ export class EmulatorEngine {
   }
 
   // Controller input
-  buttonDown(button: number, player = 1): void {
+  buttonDown(button: jsnes.ButtonKey, player: 1 = 1): void {
     this.nes?.buttonDown(player, button);
   }
 
-  buttonUp(button: number, player = 1): void {
+  buttonUp(button: jsnes.ButtonKey, player: 1 = 1): void {
     this.nes?.buttonUp(player, button);
   }
 
   // Release all controller buttons
   releaseAllButtons(): void {
-    const buttons = [
+    const buttons: jsnes.ButtonKey[] = [
       jsnes.Controller.BUTTON_UP,
       jsnes.Controller.BUTTON_DOWN,
       jsnes.Controller.BUTTON_LEFT,
