@@ -3,8 +3,6 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
-const rootDir = fileURLToPath(new URL(".", import.meta.url));
-
 export default defineConfig({
   devtools: {
     apply: "serve",

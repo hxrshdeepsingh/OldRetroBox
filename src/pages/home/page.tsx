@@ -1,6 +1,5 @@
 import { useNavigate } from "react-router-dom";
 import { emulator } from "../../engine";
-import { Button } from "../../components/ui/button";
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -26,7 +25,9 @@ export function HomePage() {
         onChange={(e) => loadGame(e.target.files?.[0])}
       />
 
-      <Button onClick={openSettings}>Open Settings</Button>
+      <button className="btn btn-primary" onClick={openSettings}>
+        Open Settings
+      </button>
     </main>
   );
 }
