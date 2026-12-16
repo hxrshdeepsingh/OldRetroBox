@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "nes",
+  "productName": "OldRetroBox",
   "version": "0.1.0",
-  "identifier": "com.ishuc.nes",
+  "identifier": "com.hxrshdeepsingh.oldretrobox",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "nes",
+        "title": "OldRetroBox",
         "width": 800,
         "height": 600
       }
@@ -24,6 +24,13 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Hxrshdeepsingh",
+    "homepage": "https://oldretrobox.vercel.app",
+    "shortDescription": "A retro gaming emulator",
+    "longDescription": "OldRetroBox is a retro gaming application that lets you enjoy classic NES games",
+    "category": "Game",
+    "copyright": "Copyright © 2026 Hxrshdeepsingh",
+    "license": "MIT",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -26,6 +26,15 @@ export class EmulatorEngine {
 
   private callbacks: EmulatorEngineOptions;
 
+  private audioContext: AudioContext | null = null;
+  private audioNode: ScriptProcessorNode | null = null;
+
+  private readonly audioCapacity = 16384;
+  private audioBuffer = new Float32Array(16384 * 2);
+
+  private audioRead = 0;
+  private audioWrite = 0;
+
   constructor(options: EmulatorEngineOptions = {}) {
     this.callbacks = options;
 
@@ -35,16 +44,66 @@ export class EmulatorEngine {
   // Initialize JSNES
   private initialize(): void {
     this.nes = new jsnes.NES({
-      emulateSound: false,
+      emulateSound: true,
+      sampleRate: 48000,
 
       onFrame: (frameBuffer: Uint32Array) => {
         this.callbacks.onFrame?.(frameBuffer);
       },
 
-      onStatusUpdate: (message: string) => {
-        console.log("NES:", message);
+      onAudioSample: (left: number, right: number) => {
+        this.handleAudioSample(left, right);
       },
     });
+  }
+
+  private handleAudioSample(left: number, right: number): void {
+    const nextWrite = (this.audioWrite + 1) % this.audioCapacity;
+
+    // Drop samples if the buffer is full.
+    if (nextWrite === this.audioRead) return;
+
+    const index = this.audioWrite * 2;
+
+    this.audioBuffer[index] = left;
+    this.audioBuffer[index + 1] = right;
+
+    this.audioWrite = nextWrite;
+  }
+
+  async enableAudio(): Promise<void> {
+    if (!this.audioContext) {
+      this.audioContext = new AudioContext({
+        sampleRate: 48000,
+      });
+
+      this.audioNode = this.audioContext.createScriptProcessor(2048, 0, 2);
+
+      this.audioNode.onaudioprocess = (event) => {
+        const left = event.outputBuffer.getChannelData(0);
+        const right = event.outputBuffer.getChannelData(1);
+
+        for (let i = 0; i < left.length; i++) {
+          if (this.audioRead !== this.audioWrite) {
+            const index = this.audioRead * 2;
+
+            left[i] = this.audioBuffer[index];
+            right[i] = this.audioBuffer[index + 1];
+
+            this.audioRead = (this.audioRead + 1) % this.audioCapacity;
+          } else {
+            left[i] = 0;
+            right[i] = 0;
+          }
+        }
+      };
+
+      this.audioNode.connect(this.audioContext.destination);
+    }
+
+    if (this.audioContext.state !== "running") {
+      await this.audioContext.resume();
+    }
   }
 
   private keyMapping: Record<string, string> = {
@@ -214,8 +273,6 @@ export class EmulatorEngine {
           frames++;
         }
       } catch (error) {
-        console.error("NES FRAME ERROR:", error);
-
         this.stop();
 
         const message = error instanceof Error ? error.message : String(error);
