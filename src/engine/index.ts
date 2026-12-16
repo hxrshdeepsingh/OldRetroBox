@@ -1,11 +1,7 @@
 import * as jsnes from "jsnes";
 
 export type EmulatorStatus =
-  | "ready"
-  | "loading"
-  | "running"
-  | "stopped"
-  | "error";
+  "ready" | "loading" | "running" | "stopped" | "error";
 
 export interface EmulatorCallbacks {
   onFrame?: (frameBuffer: Uint32Array) => void;

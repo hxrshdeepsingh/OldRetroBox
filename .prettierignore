@@ -1,0 +1,39 @@
+
+# Dependencies
+node_modules/
+
+# Vite
+dist/
+.vite/
+
+# Build outputs
+build/
+coverage/
+
+# Tauri generated files
+src-tauri/target/
+src-tauri/gen/
+
+# Rust generated files
+**/Cargo.lock
+
+# Package manager lockfiles
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
+bun.lock
+bun.lockb
+
+# Logs
+*.log
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

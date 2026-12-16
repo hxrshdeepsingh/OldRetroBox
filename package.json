@@ -8,7 +8,10 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "format": "prettier --write .",
+    "typecheck": "tsc --noEmit",
+    "check": "pnpm lint && pnpm typecheck && pnpm format"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -46,8 +49,9 @@
     "@vitejs/devtools-vite": "^0.8.3",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",
+    "prettier": "^3.10.3",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
   },
-  "packageManager": "pnpm@12.4.1"
+  "packageManager": "pnpm@12.29.0"
 }

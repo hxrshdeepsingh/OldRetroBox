@@ -1,7 +1,6 @@
-
 import { useNavigate } from "react-router-dom";
 import { emulator } from "../../engine";
-import { Button } from "../../components/ui/button"
+import { Button } from "../../components/ui/button";
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -14,7 +13,7 @@ export function HomePage() {
   }
 
   async function openSettings() {
-    navigate("/settings")
+    navigate("/settings");
   }
 
   return (
